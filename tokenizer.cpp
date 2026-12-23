@@ -8,7 +8,7 @@
 
 //Aided with Claude
 //:Find best case match
-int check_operator(std::string_view line, size_t idx, size_t& len_out, bool& is_redirect) {
+int check_operator(std::string_view line, size_t idx, size_t& len_out, bool& is_redirect, token_t& token) {
     len_out = 0;
     int best_idx{-1};
 
@@ -23,7 +23,7 @@ int check_operator(std::string_view line, size_t idx, size_t& len_out, bool& is_
     if(best_idx >= 0 && (operator_arr[best_idx][0] == '<' || operator_arr[best_idx][0] == '>')) {
         is_redirect = true;
     }
-
+    token.meta.op_type = static_cast<e_operator_arr>(best_idx);
 
     return best_idx;
 }
@@ -34,19 +34,38 @@ void print_token_list(token_list& list) {
     std::cout << "PIPELINE " << list.size() << '\n';
 
     int counter{1};
-    for(std::vector<token>& pipeline : list) {
+    for(std::vector<token_t>& pipeline : list) {
         std::cout << counter << ": ";
         counter++;
-        for(token& token : pipeline) {
-            std::cout << token.raw_token << ' ';
+        for(token_t& token : pipeline) {
+            std::cout << "raw: " << token.raw_token << '\n' << "meta " << token.meta.fd << ' ' << static_cast<int>(token.meta.op_type) << ' ' << static_cast<int>(token.meta.type) << '\n';
         }    
         std::cout << '\n';
     }
 }
 
+unsigned get_default_fd(e_operator_arr op) {
+    switch(op) {
+        case L_REDIR:
+        case L_FD_REDIR:
+        case L_2_REDIR:
+        case WEIRD:
+            return 0;
+        case R_REDIR:
+        case APPEND:
+        case R_FD_REDIR:
+            return 1;
+        default:
+            return 0;
+    }
+    assert(false && "This should never happen");
+    return -1;
+}
+
+
 std::optional<token_list> tokenize_input(std::string_view line) {
     token_state state{};
-    token token{};
+    token_t token{};
     auto& temp_token = token.raw_token;
 
     pipeline_list list{};
@@ -55,8 +74,8 @@ std::optional<token_list> tokenize_input(std::string_view line) {
 
     auto end_token = [&]() {
         if(temp_token.empty()) { return; }
-        temp_token.insert(temp_token.begin(), '[');
-        temp_token.push_back(']'); 
+        token.meta.type = token_type::terminal;
+        
         list.push_back(token);
         temp_token.erase(temp_token.begin(), temp_token.end());
     };
@@ -132,35 +151,34 @@ std::optional<token_list> tokenize_input(std::string_view line) {
                 //Out var for checking best case len
                 size_t len_out{};
                 bool is_redirect{false};
-                int op_idx = check_operator(line, i, len_out, is_redirect); 
+                int op_idx = check_operator(line, i, len_out, is_redirect, token); 
                 if(op_idx != -1) {
+                    token.meta.type = token_type::op;
                     if(is_redirect) {
-                        char* fd{};
-                        long _ = strtol(temp_token.data(), &fd, 10); 
-                        if(!*fd) {
-                            temp_token.insert(temp_token.begin(), '{');
-                            temp_token.push_back('}'); //FD token
-                            list.push_back(token);
-                            temp_token.erase(temp_token.begin(), temp_token.end());
+                        char* fd {temp_token.data() + temp_token.size()};
+                        long converted_fd = strtol(temp_token.data(), &fd, 10); 
+                        if(temp_token.data()[0] == '0') {
+                            token.meta.fd = 0;
+                        }
+                        else if(converted_fd == 0) {
+                            token.meta.fd = get_default_fd(token.meta.op_type);                             
                         }
                         else {
-                           end_token(); 
-                        } 
+                            token.meta.fd = static_cast<unsigned>(converted_fd); 
+                        }
                     }
-                    else if(op_idx == static_cast<int>(PIPE)) {
+                    else if(token.meta.op_type == e_operator_arr::PIPE) {
                         state.in_pipe = true;
                         continue;
                     }
-                    else { end_token(); } 
                     std::string_view operator_view = operator_arr[op_idx];
                     for(size_t op_length{}; op_length < len_out; op_length++) {
                         temp_token.push_back(operator_view[op_length]);
                     }
-                    //End operator token
-                    temp_token.insert(temp_token.begin(), '(');
-                    temp_token.push_back(')');
+                    
                     list.push_back(token);
                     temp_token.erase(temp_token.begin(), temp_token.end());
+                    token = token_t{{static_cast<token_type>(0), static_cast<e_operator_arr>(0), 0}}; 
                     i += len_out - 1;
                     continue;
                 }

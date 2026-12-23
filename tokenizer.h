@@ -4,12 +4,10 @@
 #include <array>
 #include <string>
 #include <vector>
-#include <filesystem>
 
 enum token_type {
     terminal,
     op,
-    fd,
     unknown
 }; 
 
@@ -28,26 +26,19 @@ enum e_operator_arr : size_t {
     WEIRD,
 };
 
-struct target_data {
-    std::filesystem::path file{};
-    unsigned fd;
-};
-
-
 struct token_metadata {
     token_type type;
     e_operator_arr op_type;
     unsigned fd;
-    target_data target; 
 };
 
-struct token {
+struct token_t {
     token_metadata meta;
     std::string raw_token{};
 
 };
 
-using pipeline_list = std::vector<token>;
+using pipeline_list = std::vector<token_t>;
 using token_list = std::vector<pipeline_list>; 
 
 struct token_state {
