@@ -34,11 +34,11 @@ void print_token_list(token_list& list) {
     std::cout << "PIPELINE " << list.size() << '\n';
 
     int counter{1};
-    for(std::vector<std::string> pipeline : list) {
+    for(std::vector<token>& pipeline : list) {
         std::cout << counter << ": ";
         counter++;
-        for(std::string token : pipeline) {
-            std::cout << token << ' ';
+        for(token& token : pipeline) {
+            std::cout << token.raw_token << ' ';
         }    
         std::cout << '\n';
     }
@@ -46,7 +46,9 @@ void print_token_list(token_list& list) {
 
 std::optional<token_list> tokenize_input(std::string_view line) {
     token_state state{};
-    std::string temp_token{};
+    token token{};
+    auto& temp_token = token.raw_token;
+
     pipeline_list list{};
     token_list out{};
     bool new_pipe{false};
@@ -55,7 +57,7 @@ std::optional<token_list> tokenize_input(std::string_view line) {
         if(temp_token.empty()) { return; }
         temp_token.insert(temp_token.begin(), '[');
         temp_token.push_back(']'); 
-        list.push_back(temp_token);
+        list.push_back(token);
         temp_token.erase(temp_token.begin(), temp_token.end());
     };
 
@@ -100,6 +102,7 @@ std::optional<token_list> tokenize_input(std::string_view line) {
             if(list.empty() && temp_token.empty()) { std::cout << "ERR syntax error: empty command in pipeline\n"; return {}; }
             end_token();
             out.push_back(list);
+
             list.erase(list.begin(), list.end()); 
             new_pipe = true;
             state.in_pipe = false;
@@ -137,7 +140,7 @@ std::optional<token_list> tokenize_input(std::string_view line) {
                         if(!*fd) {
                             temp_token.insert(temp_token.begin(), '{');
                             temp_token.push_back('}'); //FD token
-                            list.push_back(temp_token);
+                            list.push_back(token);
                             temp_token.erase(temp_token.begin(), temp_token.end());
                         }
                         else {
@@ -156,7 +159,7 @@ std::optional<token_list> tokenize_input(std::string_view line) {
                     //End operator token
                     temp_token.insert(temp_token.begin(), '(');
                     temp_token.push_back(')');
-                    list.push_back(temp_token);
+                    list.push_back(token);
                     temp_token.erase(temp_token.begin(), temp_token.end());
                     i += len_out - 1;
                     continue;
