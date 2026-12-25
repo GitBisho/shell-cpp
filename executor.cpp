@@ -46,7 +46,9 @@ void start_process(pipeline_list& pipeline, std::string_view path_to_exec) {
             for(const auto& token : pipeline) {
                 params.push_back(token.raw_token.c_str());
             }
+            params.push_back(nullptr); // Recommended by Claude
             execv(path_to_exec.data(), const_cast<char* const *>(params.data()));
+            exit(1); //Execv failed - Recommended by Claude
             break;
         default:
             wait(NULL);
