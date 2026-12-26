@@ -7,38 +7,45 @@
 
 void start_process(pipeline_list&, std::string_view);
 
-void execute(token_list& tokens) {
-    //So the first thing we need to start handling is process creation:
-    //We want a command like "cat hello" to work
-    //All this is going to require is a PATH that we can search for bins in,
-    //and we need some way to initialize the process with the parameters 
+std::string search_directories(std::filesystem::path path, std::string_view requested_process_name) {
+    auto formatted = path.generic_string() + '/' + requested_process_name.data();
 
-    std::filesystem::path PATH = "/bin"; //Temp PATH, must get user to set, or get from env var
-    //First we need to search and see if we have a bin that matches the first name
-    
-    std::string requested_process = PATH.generic_string() + '/' + tokens[0].front().raw_token;
-    std::cout << "proc: " << requested_process << '\n';
-
-    for(const auto& entry : std::filesystem::directory_iterator(PATH)) {
+    for(const auto& entry : std::filesystem::directory_iterator(path)) {
         std::string filename = entry.path().string();
 
-        std::cout << "file: " << filename << '\n';
-
-        if(filename == requested_process) {
-            start_process(tokens.front(), filename);
-            return;
+        if(filename == requested_process_name) {
+            return filename;
         }
     }
-    std::cout << "Could not execute: program " << requested_process << " not found.\n";
+    return std::string{}; 
+}
+
+void execute(token_list& tokens) {
+
+    std::filesystem::path PATH = "/bin"; 
+    
+    int fds[2]{}; 
+    for(size_t i{0}; i < tokens.size(); i++) {
+        std::string requested_process = tokens[i].front().raw_token;
+
+        std::string found = search_directories(PATH.generic_string(), requested_process); 
+        if(found.empty()) {
+            std::cout << "Could not execute: program " << requested_process << " not found.\n";
+            return;
+        }
+        start_process(tokens.front(), found);
+        if(tokens.size() < 2) { return; } 
+        //ToDo: Figure out how to start a new process and get it to instantly read from the pipe 
+        if(pipe(fds) < 0) { std::cout << "Could not create pipe\n"; return; }
+    }
 }
 
 void start_process(pipeline_list& pipeline, std::string_view path_to_exec) {
-    //So we know we have the bin, lets start the process and pass our params
-    //It needs to be another process, not just another thread, so we should maybe use syscalls
     pid_t pid = fork();
     std::vector<const char *> params{};
+    static int process_count_returned{0};
     switch(pid) {
-        case -1:
+        case -1: 
             std::cout << "Could not fork new process\n";
             exit(1);
             break;
@@ -48,11 +55,11 @@ void start_process(pipeline_list& pipeline, std::string_view path_to_exec) {
             }
             params.push_back(nullptr); // Recommended by Claude
             execv(path_to_exec.data(), const_cast<char* const *>(params.data()));
-            exit(1); //Execv failed - Recommended by Claude
+            exit(1); //Execv failure - Recommended by Claude
             break;
         default:
             wait(NULL);
-            std::cout << "Hi ;3\n";
+            std::cout << "Hi (" << ++process_count_returned << ") ;3\n";
             break; 
     }
 }
